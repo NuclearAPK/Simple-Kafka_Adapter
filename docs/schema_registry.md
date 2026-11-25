@@ -12,6 +12,9 @@
 | [ПолучитьВерсииСхемы](#получитьверсиисхемы) | Получение списка всех версий схемы |
 | [УдалитьСхему](#удалитьсхему) | Удаление версии схемы |
 
+Подключение по HTTPS, авторизация и клиентские сертификаты — в разделе
+[Подключение по HTTPS и авторизация](#подключение-по-https-и-авторизация).
+
 ---
 
 ## Что такое Schema Registry?
@@ -361,6 +364,147 @@ URLРеестра = "http://localhost:8081";
     Компонента.ОстановитьПродюсера();
 КонецЕсли;
 ```
+
+---
+
+## Подключение по HTTPS и авторизация
+
+С версии 1.11.0 подключение к реестру настраивается параметрами `schema.registry.*` через
+`УстановитьПараметр`. Они действуют на все методы этого раздела и **не передаются в librdkafka**,
+поэтому их можно задавать на том же экземпляре компоненты, что и параметры Kafka. Без них всё
+работает как раньше: HTTP или HTTPS с сертификатом, которому доверяет система, без авторизации.
+
+### Параметры
+
+| Параметр | Значение | Назначение |
+|---|---|---|
+| `schema.registry.basic.auth.user.info` | `логин:пароль` | HTTP Basic. Пароль может содержать `:` — делится по первому `:` |
+| `schema.registry.bearer.auth.token` | токен | заголовок `Authorization: Bearer <токен>` |
+| `schema.registry.ssl.ca.location` | путь к файлу PEM | доверенные CA **вместо** системных |
+| `schema.registry.ssl.ca.pem` | текст PEM | то же, без файла |
+| `schema.registry.ssl.keystore.location` | путь к `.p12`/`.pfx`; на Windows — `CurrentUser\MY\<отпечаток>` | клиентский сертификат и ключ (PKCS#12 или хранилище Windows) |
+| `schema.registry.ssl.keystore.password` | пароль | пароль PKCS#12 |
+| `schema.registry.ssl.certificate.location` | путь к PEM | клиентский сертификат, **только Linux** |
+| `schema.registry.ssl.key.location` | путь к PEM | ключ клиента, **только Linux** |
+| `schema.registry.ssl.key.password` | пароль | пароль ключа, только Linux |
+| `schema.registry.ssl.endpoint.identification.algorithm` | `https` (по умолчанию) / `none` | `none` — не проверять имя хоста |
+| `schema.registry.enable.ssl.certificate.verification` | `true` (по умолчанию) / `false` | `false` — не проверять сертификат сервера |
+| `schema.registry.ssl.revocation.check` | `full` (по умолчанию) / `best_effort` / `none` | проверка отзыва сертификата, **только Windows** |
+| `schema.registry.request.timeout.ms` | мс, по умолчанию 30000 | таймаут запроса |
+| `schema.registry.connect.timeout.ms` | мс, по умолчанию 10000 | таймаут подключения |
+
+Нельзя одновременно задавать Basic и Bearer, `ssl.ca.location` и `ssl.ca.pem`, PKCS#12 и PEM.
+Такие сочетания, несуществующие файлы и неверные значения дают ошибку **до** обращения к
+реестру; текст — в `ПолучитьСообщениеОбОшибке()`.
+
+> **Безопасность.** Отключение проверки имени хоста или сертификата защищает только от
+> пассивного прослушивания; используйте это временно. `ПолучитьПараметры` возвращает вместо
+> секретов (`basic.auth.user.info`, `bearer.auth.token`, всех `*.password`) строку `***`,
+> секреты не пишутся в лог и в текст ошибок.
+
+### Различия Windows и Linux
+
+| | Windows (schannel) | Linux (OpenSSL) |
+|---|---|---|
+| Системные CA | хранилище Windows | первый найденный из `/etc/ssl/certs/ca-certificates.crt`, `/etc/pki/tls/certs/ca-bundle.crt`, `/etc/ssl/ca-bundle.pem`, `/etc/pki/tls/cacert.pem`, `/etc/ssl/cert.pem` |
+| Клиентский сертификат | ссылка на хранилище Windows (файл `.p12` не работает), см. ниже | PKCS#12 или пара PEM |
+| Проверка отзыва | включена по умолчанию; для внутреннего CA без CRL задайте `best_effort` | не выполняется |
+
+**Внутренний CA без точки распространения CRL.** schannel по умолчанию проверяет отзыв и
+отказывает с `the revocation status is unknown` / `CRYPT_E_NO_REVOCATION_CHECK`. Задайте
+`schema.registry.ssl.revocation.check = best_effort`: отозванные сертификаты по-прежнему
+отклоняются, но недоступный список отзыва не считается ошибкой.
+
+**Клиентский сертификат на Windows: используйте хранилище сертификатов.** В проверке 1.11.0
+curl со schannel не смог пройти взаимную аутентификацию с ключом из файла `.p12`
+(`SEC_E_INTERNAL_ERROR` на TLS 1.3, `SEC_E_ALGORITHM_MISMATCH` на TLS 1.2). Так же ведёт себя
+системный `curl.exe` Windows, то есть это ограничение curl/schannel, а не компоненты.
+
+Рабочий способ — импортировать `.p12` в хранилище Windows и указать в
+`schema.registry.ssl.keystore.location` ссылку вида `<Расположение>\<Хранилище>\<Отпечаток>`
+вместо пути к файлу. Пароль в этом случае не задаётся. Проверено на TLS 1.3 и TLS 1.2.
+
+```powershell
+# от имени пользователя, под которым работает rphost (или в LocalMachine — тогда нужны права администратора)
+$pw = Read-Host -AsSecureString "Пароль .p12"
+$c = Import-PfxCertificate -FilePath C:\certs\client.p12 -CertStoreLocation Cert:\CurrentUser\My -Password $pw
+$c.Thumbprint
+```
+
+```bsl
+Компонента.УстановитьПараметр("schema.registry.ssl.keystore.location",
+	"CurrentUser\MY\591CBA143C8EC3DA4F7F011A25CD24D0B2F2DF16");
+```
+
+Допустимые расположения: `CurrentUser`, `LocalMachine`, `CurrentService`, `Services`, `Users`,
+`CurrentUserGroupPolicy`, `LocalMachineGroupPolicy`, `LocalMachineEnterprise`. Сервер 1С
+обычно работает от служебной учётной записи: сертификат должен лежать в её хранилище
+`CurrentUser`, либо в `LocalMachine\MY` с доступом этой учётной записи к закрытому ключу.
+На Linux ссылка на хранилище не поддерживается: там клиентский сертификат работает из файла
+в обоих форматах.
+
+PEM-пару для Linux в PKCS#12 можно перевести так:
+
+```bash
+openssl pkcs12 -export -in client.crt -inkey client.key -certfile ca.pem -out client.p12
+```
+
+### Примеры
+
+#### Yandex MetaData Hub Schema Registry
+
+Логин — буквально `api-key`, пароль — секрет API-ключа сервисного аккаунта; сертификат
+Yandex CA — `https://storage.yandexcloud.net/cloud-certs/CA.pem`.
+
+```bsl
+Компонента.УстановитьПараметр("schema.registry.basic.auth.user.info", "api-key:" + СекретAPIКлюча);
+Компонента.УстановитьПараметр("schema.registry.ssl.ca.location", "C:\certs\YandexCA.pem");
+
+Схема = Компонента.ПолучитьПоследнююСхему(
+	"https://<идентификатор_пространства_имен>.schema-registry.yandexcloud.net:443", "orders-value");
+Если ПустаяСтрока(Схема) Тогда
+	ВызватьИсключение Компонента.ПолучитьСообщениеОбОшибке();
+КонецЕсли;
+```
+
+> По документации Yandex сервис Schema Registry в MetaData Hub закрывается — проверьте сроки
+> перед построением интеграции.
+
+#### Confluent Cloud
+
+```bsl
+Компонента.УстановитьПараметр("schema.registry.basic.auth.user.info", КлючAPI + ":" + СекретAPI);
+Схема = Компонента.ПолучитьПоследнююСхему("https://psrc-xxxxx.europe-west3.gcp.confluent.cloud", "orders-value");
+```
+
+#### Bearer-токен (Apicurio, Karapace с OAuth)
+
+Токен получает 1С (например, через `HTTPСоединение` к серверу авторизации) и обновляет до
+истечения срока:
+
+```bsl
+Компонента.УстановитьПараметр("schema.registry.bearer.auth.token", ТокенДоступа);
+Схема = Компонента.ПолучитьСхемуПоИД("https://registry.example.com/apis/ccompat/v7", 42);
+```
+
+#### Корпоративный реестр с клиентским сертификатом (Linux)
+
+```bsl
+Компонента.УстановитьПараметр("schema.registry.ssl.ca.location", "/opt/certs/corp-ca.pem");
+Компонента.УстановитьПараметр("schema.registry.ssl.keystore.location", "/opt/certs/client.p12");
+Компонента.УстановитьПараметр("schema.registry.ssl.keystore.password", ПарольКлюча);
+Схема = Компонента.ПолучитьПоследнююСхему("https://registry.corp.local:8081", "orders-value");
+```
+
+### Подсказки в тексте ошибки
+
+| Ошибка | Подсказка |
+|---|---|
+| `SEC_E_UNTRUSTED_ROOT`, `certificate verify failed`, `self-signed certificate` | укажите CA в `schema.registry.ssl.ca.location` |
+| `SEC_E_WRONG_PRINCIPAL`, `CertFindExtension`, `does not match target host` | перевыпустите сертификат с SAN или `...endpoint.identification.algorithm=none` |
+| `revocation status is unknown`, `CRYPT_E_NO_REVOCATION_CHECK` | `schema.registry.ssl.revocation.check=best_effort` |
+| `HTTP error 401` | проверьте `basic.auth.user.info` / `bearer.auth.token` |
+| `HTTP error 403` | у учётной записи нет прав на операцию |
 
 ---
 

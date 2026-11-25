@@ -38,6 +38,8 @@ set(SOURCE_FILES
     src/utils.h
     src/connect_failure.cpp
     src/connect_failure.h
+    src/schema_registry_config.cpp
+    src/schema_registry_config.h
     src/producer_methods.cpp
     src/consumer_methods.cpp
     src/push_consumer.cpp

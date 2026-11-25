@@ -5,6 +5,7 @@
 #include <string>
 
 #include "SimpleKafka1C.h"
+#include "schema_registry_config.h"
 #include "utils.h"
 
 //================================== Schema Registry API ==========================================
@@ -33,14 +34,92 @@ std::string SimpleKafka1C::httpRequest(const std::string& url, const std::string
 		return "";
 	}
 
+	// HTTPS trust, client certificate, authentication and timeouts from "schema.registry.*"
+	// settings (specs/schema-registry-tls-auth.md); validated before any network call
+	schema_registry::RegistryConfig cfg;
+#ifdef _WIN32
+	const bool windows = true;
+#else
+	const bool windows = false;
+#endif
+	if (!schema_registry::parseRegistryConfig(
+			[this](std::string_view key) { return getSettingValue(key); }, cfg, msg_err, windows))
+	{
+		return "";
+	}
+
 	curl_easy_reset(curlHandle);
 
 	curl_easy_setopt(curlHandle, CURLOPT_URL, url.c_str());
 	curl_easy_setopt(curlHandle, CURLOPT_WRITEFUNCTION, WriteCallback);
 	curl_easy_setopt(curlHandle, CURLOPT_WRITEDATA, &response);
-	curl_easy_setopt(curlHandle, CURLOPT_TIMEOUT, 30L);
+	curl_easy_setopt(curlHandle, CURLOPT_TIMEOUT_MS, cfg.requestTimeoutMs);
+	curl_easy_setopt(curlHandle, CURLOPT_CONNECTTIMEOUT_MS, cfg.connectTimeoutMs);
 	char curlErrBuf[CURL_ERROR_SIZE] = {0};
 	curl_easy_setopt(curlHandle, CURLOPT_ERRORBUFFER, curlErrBuf);
+
+	// Authentication
+	if (cfg.hasBasic)
+	{
+		curl_easy_setopt(curlHandle, CURLOPT_HTTPAUTH, CURLAUTH_BASIC);
+		curl_easy_setopt(curlHandle, CURLOPT_USERNAME, cfg.basicUser.c_str());
+		curl_easy_setopt(curlHandle, CURLOPT_PASSWORD, cfg.basicPassword.c_str());
+	}
+	else if (!cfg.bearerToken.empty())
+	{
+		curl_easy_setopt(curlHandle, CURLOPT_HTTPAUTH, CURLAUTH_BEARER);
+		curl_easy_setopt(curlHandle, CURLOPT_XOAUTH2_BEARER, cfg.bearerToken.c_str());
+	}
+
+	// Trusted CA: explicit file or PEM text replaces the system store; on Linux without an
+	// explicit CA the system bundle is probed (static OpenSSL looks only under /etc/ssl)
+	if (!cfg.caPem.empty())
+	{
+		curl_blob blob{};
+		blob.data = const_cast<char*>(cfg.caPem.data());
+		blob.len = cfg.caPem.size();
+		blob.flags = CURL_BLOB_COPY;
+		curl_easy_setopt(curlHandle, CURLOPT_CAINFO_BLOB, &blob);
+	}
+	else if (!cfg.caLocation.empty())
+	{
+		curl_easy_setopt(curlHandle, CURLOPT_CAINFO, cfg.caLocation.c_str());
+	}
+#ifndef _WIN32
+	else
+	{
+		const std::string bundle = schema_registry::defaultLinuxCaBundle();
+		if (!bundle.empty())
+			curl_easy_setopt(curlHandle, CURLOPT_CAINFO, bundle.c_str());
+	}
+#endif
+
+	// Client certificate: PKCS#12 on every platform, PEM pair on Linux only
+	if (!cfg.keystoreLocation.empty())
+	{
+		curl_easy_setopt(curlHandle, CURLOPT_SSLCERT, cfg.keystoreLocation.c_str());
+		curl_easy_setopt(curlHandle, CURLOPT_SSLCERTTYPE, "P12");
+		if (!cfg.keystorePassword.empty())
+			curl_easy_setopt(curlHandle, CURLOPT_KEYPASSWD, cfg.keystorePassword.c_str());
+	}
+	else if (!cfg.certLocation.empty())
+	{
+		curl_easy_setopt(curlHandle, CURLOPT_SSLCERT, cfg.certLocation.c_str());
+		curl_easy_setopt(curlHandle, CURLOPT_SSLCERTTYPE, "PEM");
+		curl_easy_setopt(curlHandle, CURLOPT_SSLKEY, cfg.keyLocation.c_str());
+		if (!cfg.keyPassword.empty())
+			curl_easy_setopt(curlHandle, CURLOPT_KEYPASSWD, cfg.keyPassword.c_str());
+	}
+
+	curl_easy_setopt(curlHandle, CURLOPT_SSL_VERIFYPEER, cfg.verifyPeer ? 1L : 0L);
+	curl_easy_setopt(curlHandle, CURLOPT_SSL_VERIFYHOST, cfg.verifyHost ? 2L : 0L);
+#ifdef _WIN32
+	// Revocation checking exists only in schannel
+	if (cfg.revocation == schema_registry::RegistryConfig::Revocation::BestEffort)
+		curl_easy_setopt(curlHandle, CURLOPT_SSL_OPTIONS, static_cast<long>(CURLSSLOPT_REVOKE_BEST_EFFORT));
+	else if (cfg.revocation == schema_registry::RegistryConfig::Revocation::None)
+		curl_easy_setopt(curlHandle, CURLOPT_SSL_OPTIONS, static_cast<long>(CURLSSLOPT_NO_REVOKE));
+#endif
 
 	struct curl_slist* headers = nullptr;
 	headers = curl_slist_append(headers, ("Content-Type: " + contentType).c_str());
@@ -68,34 +147,35 @@ std::string SimpleKafka1C::httpRequest(const std::string& url, const std::string
 
 	curl_slist_free_all(headers);
 
+	// The handle outlives the request: drop secrets and the stack error buffer right away
+	curl_easy_setopt(curlHandle, CURLOPT_ERRORBUFFER, nullptr);
+	curl_easy_setopt(curlHandle, CURLOPT_USERNAME, nullptr);
+	curl_easy_setopt(curlHandle, CURLOPT_PASSWORD, nullptr);
+	curl_easy_setopt(curlHandle, CURLOPT_XOAUTH2_BEARER, nullptr);
+	curl_easy_setopt(curlHandle, CURLOPT_KEYPASSWD, nullptr);
+
 	if (res != CURLE_OK)
 	{
 		msg_err = std::string("CURL error: ") + curl_easy_strerror(res);
 		if (curlErrBuf[0] != '\0')
 			msg_err += " (" + connect_failure::ensureUtf8(curlErrBuf) + ")";  // schannel text is in the system code page
 
-		// R10 (specs/ssl-fail-fast.md): TLS failures get the same kind of hint as broker ones
-		if (res == CURLE_PEER_FAILED_VERIFICATION || res == CURLE_SSL_CACERT_BADFILE
-			|| res == CURLE_SSL_CERTPROBLEM || res == CURLE_SSL_CONNECT_ERROR)
-		{
-			connect_failure::HintContext ctx;
-			ctx.brokers = url;
-			ctx.http = true;
-			const std::string hint = connect_failure::connectHint(msg_err, ctx);
-			if (!hint.empty())
-				msg_err += " | " + hint;
-		}
-		curl_easy_setopt(curlHandle, CURLOPT_ERRORBUFFER, nullptr);
+		// R10: hint naming the schema.registry.* setting to change
+		const std::string hint = schema_registry::registryHint(msg_err, 0, cfg);
+		if (!hint.empty())
+			msg_err += " | " + hint;
 		return "";
 	}
-	curl_easy_setopt(curlHandle, CURLOPT_ERRORBUFFER, nullptr);
 
 	long httpCode = 0;
 	curl_easy_getinfo(curlHandle, CURLINFO_RESPONSE_CODE, &httpCode);
 
 	if (httpCode >= 400)
 	{
-		msg_err = "HTTP error " + std::to_string(httpCode) + ": " + response;
+		msg_err = "HTTP error " + std::to_string(httpCode) + ": " + connect_failure::ensureUtf8(response);
+		const std::string hint = schema_registry::registryHint("", httpCode, cfg);
+		if (!hint.empty())
+			msg_err += " | " + hint;
 		return "";
 	}
 

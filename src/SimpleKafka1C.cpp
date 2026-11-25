@@ -22,6 +22,7 @@
 
 #include "md5.h"
 #include "SimpleKafka1C.h"
+#include "schema_registry_config.h"
 #include "utils.h"
 
 #ifdef SIMPLEKAFKA_HAS_OPENSSL
@@ -735,7 +736,8 @@ std::string SimpleKafka1C::getParameters()
 	{
 		boost::json::object paramObj;
 		paramObj["key"] = setting.Key;
-		paramObj["value"] = setting.Value;
+		// Secrets are not returned (specs/schema-registry-tls-auth.md, R9)
+		paramObj["value"] = schema_registry::isSecretKey(setting.Key) ? std::string("***") : setting.Value;
 		parametersArray.push_back(paramObj);
 	}
 
@@ -966,6 +968,11 @@ bool SimpleKafka1C::prepareFilteredSettings(FilteredSettings& out, std::string& 
 			continue;
 		}
 #endif
+		// Schema Registry client settings are used by curl only (specs/schema-registry-tls-auth.md, R1)
+		if (schema_registry::isRegistryKey(setting.Key))
+		{
+			continue;
+		}
 		// On Linux feed PEM contents via ssl.*.pem to avoid file-based SSL_CTX_use_certificate_chain_file path.
 		if (linuxSsl && (setting.Key == "ssl.ca.location" || setting.Key == "ssl.certificate.location" || setting.Key == "ssl.key.location"))
 		{
