@@ -5,7 +5,7 @@
 Формат основан на [Keep a Changelog](https://keepachangelog.com/ru/1.0.0/),
 и этот проект придерживается [Semantic Versioning](https://semver.org/lang/ru/).
 
-## [1.11.0] - 2026-11-25
+## [1.10.3] - 2026-11-28
 
 ### Добавлено
 
@@ -13,16 +13,6 @@
 Методы реестра схем (`ЗарегистрироватьСхему`, `ПолучитьСхемуПоИД`, `ПолучитьПоследнююСхему`, `ПолучитьВерсииСхемы`, `УдалитьСхему`) раньше подключались только с сертификатом, которому доверяет система, и без авторизации. Новые параметры `schema.registry.*` (задаются через `УстановитьПараметр`, в librdkafka не передаются) позволяют задать HTTP Basic (`schema.registry.basic.auth.user.info`, в том числе `api-key:<секрет>` Yandex MetaData Hub и ключи Confluent Cloud), Bearer-токен, свой CA файлом или текстом PEM, клиентский сертификат (PKCS#12; на Linux также пара PEM), отключение проверки имени хоста и сертификата, режим проверки отзыва для Windows и таймауты запроса и подключения. Несовместимые сочетания и несуществующие файлы дают ошибку до обращения к реестру. Ошибки TLS и ответы 401/403 сопровождаются подсказкой с именем нужного параметра. На Linux без явного CA перебираются стандартные пути системных сертификатов, в том числе RHEL. Описание — в [docs/schema_registry.md](docs/schema_registry.md#подключение-по-https-и-авторизация).
 
 Ограничение: на Windows curl со schannel не проходит взаимную аутентификацию с ключом из файла PKCS#12 (так же ведёт себя системный `curl.exe`). Клиентский сертификат на Windows задаётся ссылкой на хранилище: `schema.registry.ssl.keystore.location = CurrentUser\MY\<отпечаток>`. На Linux клиентский сертификат работает из файла.
-
-### Изменено
-
-#### `ПолучитьПараметры` скрывает пароли и токены
-**Несовместимое изменение.** Значения `sasl.password`, `ssl.key.password`, всех параметров, оканчивающихся на `.password`, `sasl.oauthbearer.client.secret`, `schema.registry.basic.auth.user.info` и `schema.registry.bearer.auth.token` возвращаются как `***`. Код, который читал пароль обратно из компоненты, должен хранить его сам.
-
-#### Schema Registry: таймаут подключения 10 с
-Раньше подключение к недоступному реестру ждало общий таймаут запроса (30 с). Теперь подключение ограничено 10 с (`schema.registry.connect.timeout.ms`), запрос целиком — по-прежнему 30 с (`schema.registry.request.timeout.ms`).
-
-## [1.10.3] - 2026-11-20
 
 ### Исправлено
 
@@ -45,6 +35,12 @@
 
 #### Временная недоступность брокера: подробнее текст ошибки
 Если брокер недоступен (порт закрыт, имя не разрешается), ожидание, как и раньше, длится весь таймаут, но к тексту ошибки добавляется последняя асинхронная ошибка librdkafka, например `Local: Broker transport failure | 1/1 brokers are down`.
+
+#### `ПолучитьПараметры` скрывает пароли и токены
+**Несовместимое изменение.** Значения `sasl.password`, `ssl.key.password`, всех параметров, оканчивающихся на `.password`, `sasl.oauthbearer.client.secret`, `schema.registry.basic.auth.user.info` и `schema.registry.bearer.auth.token` возвращаются как `***`. Код, который читал пароль обратно из компоненты, должен хранить его сам.
+
+#### Schema Registry: таймаут подключения 10 с
+Раньше подключение к недоступному реестру ждало общий таймаут запроса (30 с). Теперь подключение ограничено 10 с (`schema.registry.connect.timeout.ms`), запрос целиком — по-прежнему 30 с (`schema.registry.request.timeout.ms`).
 
 ## [1.10.2] - 2026-10-28
 
@@ -767,7 +763,6 @@ librdkafka поддерживает `AdminOptions_set_operation_timeout` тол�
 
 ---
 
-[1.11.0]: https://github.com/NuclearAPK/Simple-Kafka_Adapter/compare/v1.10.3...v1.11.0
 [1.10.3]: https://github.com/NuclearAPK/Simple-Kafka_Adapter/compare/v1.10.2...v1.10.3
 [1.10.2]: https://github.com/NuclearAPK/Simple-Kafka_Adapter/compare/v1.10.1...v1.10.2
 [1.10.1]: https://github.com/NuclearAPK/Simple-Kafka_Adapter/compare/v1.10.0...v1.10.1
