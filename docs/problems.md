@@ -92,3 +92,15 @@ holds a millisecond timestamp. Pass the timestamp as a String, for example "1788
 
 
 
+## Schema Registry по HTTPS: ошибки сертификата и авторизации
+
+Подключение к реестру схем настраивается параметрами `schema.registry.*`, подробно —
+в [schema_registry.md](schema_registry.md#подключение-по-https-и-авторизация).
+
+| Текст в `ПолучитьСообщениеОбОшибке()` | Что сделать |
+|---|---|
+| `SEC_E_UNTRUSTED_ROOT` (Windows), `certificate verify failed` (Linux) | указать CA реестра: `schema.registry.ssl.ca.location` |
+| `the revocation status is unknown`, `CRYPT_E_NO_REVOCATION_CHECK` (Windows) | `schema.registry.ssl.revocation.check` = `best_effort` |
+| `CertFindExtension() returned no extension`, `SEC_E_WRONG_PRINCIPAL`, `does not match target hostname` | сертификат сервера без SAN для этого имени: перевыпустить или временно `schema.registry.ssl.endpoint.identification.algorithm` = `none` |
+| `HTTP error 401` | проверить `schema.registry.basic.auth.user.info` (`логин:пароль`) или `schema.registry.bearer.auth.token` |
+| `SEC_E_INTERNAL_ERROR`, `SEC_E_ALGORITHM_MISMATCH` при клиентском сертификате на Windows | ограничение curl/schannel с ключом из файла `.p12`; импортировать сертификат в хранилище Windows и указать `schema.registry.ssl.keystore.location = CurrentUser\MY\<отпечаток>` |

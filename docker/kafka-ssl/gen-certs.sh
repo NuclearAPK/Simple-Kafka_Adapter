@@ -22,6 +22,18 @@ openssl x509 -req -in client.csr -CA ca-cert.pem -CAkey ca.key -CAcreateserial -
 openssl req -x509 -newkey rsa:2048 -nodes -days 365 -subj "/CN=WrongCA" \
 	-keyout wrong-ca.key -out wrong-ca.pem
 
+# Schema Registry stub (tests/schema-registry-stub): server certificate WITH SAN for
+# 127.0.0.1/localhost, and the client certificate as PKCS#12 (password test-p12)
+cat > registry-san.ext <<EXT
+subjectAltName = IP:127.0.0.1, DNS:localhost
+EXT
+openssl req -newkey rsa:2048 -nodes -subj "/CN=localhost" -keyout registry.key -out registry.csr
+openssl x509 -req -in registry.csr -CA ca-cert.pem -CAkey ca.key -CAcreateserial -days 365 \
+	-extfile registry-san.ext -out registry.crt
+openssl pkcs12 -export -in client.crt -inkey client.key -certfile ca-cert.pem \
+	-passout pass:test-p12 -out client.p12
+rm -f registry-san.ext
+
 # Names expected by tests/ssl-fail-fast
 cp ca-cert.pem ca-cert.txt
 rm -f *.csr *.srl
