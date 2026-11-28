@@ -48,6 +48,9 @@ vcpkg upgrade librdkafka:x64-windows-static --overlay-ports=<путь к реп�
 
 # Linux
 
+Готовая контейнерная сборка под Astra Linux 1.8 (glibc 2.36, подходит и для Debian 12,
+Ubuntu 24.04) — [docker/astra18](../docker/astra18/README.md): `pwsh docker/astra18/build.ps1`.
+
 - Ставим пакеты Linux:
  ```
 vcpkg install librdkafka --triplet  x64-linux-static
