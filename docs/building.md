@@ -18,6 +18,15 @@ vcpkg install boost-json --triplet x64-windows-static
 vcpkg install snappy --triplet x64-windows-static
  ```
 
+## Версия avro-cpp
+
+Нужна avro-cpp **1.12.1 или новее**. На более старых версиях (воспроизведено на 1.11.3)
+декодирование глубоко вложенной рекурсивной схемы падает: segfault либо
+`vector::_M_range_check`, в 1С — `Error decoding AVRO: vector::_M_range_check`. Поэтому
+`CMakeLists.txt` останавливает конфигурацию, если найдена версия ниже 1.12.1, и печатает
+найденную версию (`-- avro-cpp: 1.12.2`). Если у avro-cpp нет файла версии
+(`avro-cpp-config-version.cmake`, например при ручной сборке), выводится предупреждение.
+
 ## librdkafka 2.16.0 через overlay-порт
 
 Компонента собирается с librdkafka **2.16.0**. Пока в vcpkg порт отстаёт (2.15.1), версия
@@ -71,13 +80,13 @@ vcpkg install boost-test --triplet  x64-linux-static
 
 В версии для Linux необходимо avro-cpp собрать самостоятельно.
 ```
-wget https://dlcdn.apache.org/avro/avro-1.12.0/avro-src-1.12.0.tar.gz
-tar -zxvf avro-src-1.12.0.tar.gz
+wget https://archive.apache.org/dist/avro/avro-1.12.1/avro-src-1.12.1.tar.gz
+tar -zxvf avro-src-1.12.1.tar.gz
 ```
 Файл **avro/lang/c++/CMakeLists.txt** необходимо заменить файлом **avro-cpp-linux/CMakeLists.txt** данного проекта. 
 Сборка:
  ```
-cd /home/source/avro-src-1.12.0/lang/c++
+cd /home/source/avro-src-1.12.1/lang/c++
 cmake -B . -S . -DCMAKE_TOOLCHAIN_FILE=/home/source/vcpkg/scripts/buildsystems/vcpkg.cmake -DVCPKG_TARGET_TRIPLET=x64-linux-static
 make
 ```
