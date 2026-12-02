@@ -130,6 +130,20 @@ if(NOT TARGET avro-cpp::avrocpp)
     add_library(avro-cpp::avrocpp INTERFACE IMPORTED)
 endif()
 find_package(avro-cpp CONFIG REQUIRED)
+# avro-cpp below 1.12.1 (reproduced on 1.11.3) crashes decoding deeply nested recursive schemas:
+# segfault or "vector::_M_range_check", in 1C "Error decoding AVRO: vector::_M_range_check" (PR #81).
+# Checked explicitly instead of find_package(avro-cpp 1.12.1 ...) so the message says why.
+set(SIMPLEKAFKA_AVRO_MIN_VERSION 1.12.1)
+if(NOT DEFINED avro-cpp_VERSION OR avro-cpp_VERSION STREQUAL "")
+    # a hand-built avro-cpp may ship no avro-cpp-config-version.cmake: warn, do not block
+    message(WARNING "avro-cpp version is unknown (no avro-cpp-config-version.cmake); "
+        "make sure it is >= ${SIMPLEKAFKA_AVRO_MIN_VERSION}")
+elseif(avro-cpp_VERSION VERSION_LESS SIMPLEKAFKA_AVRO_MIN_VERSION)
+    message(FATAL_ERROR "avro-cpp ${avro-cpp_VERSION} is too old: need >= ${SIMPLEKAFKA_AVRO_MIN_VERSION}. "
+        "Older versions crash decoding nested recursive Avro schemas (vector::_M_range_check). "
+        "Update the port: vcpkg install avro-cpp --triplet <triplet>")
+endif()
+message(STATUS "avro-cpp: ${avro-cpp_VERSION}")
 
 find_package(Boost REQUIRED COMPONENTS json container)
 
