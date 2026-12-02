@@ -63,6 +63,7 @@
 Компонента.УстановитьПараметр("group.id", "testGroup");
 Компонента.УстановитьПараметр("message.max.bytes", "10485760");
 Компонента.УстановитьПараметр("security.protocol", "SASL_SSL");
+Компонента.УстановитьПараметр("sasl.password", "secret");
 
 ПараметрыJSON = Компонента.ПолучитьПараметры();
 // Результат:
@@ -70,10 +71,13 @@
 //     "parameters": [
 //         { "key": "group.id", "value": "testGroup" },
 //         { "key": "message.max.bytes", "value": "10485760" },
-//         { "key": "security.protocol", "value": "SASL_SSL" }
+//         { "key": "security.protocol", "value": "SASL_SSL" },
+//         { "key": "sasl.password", "value": "***" }
 //     ]
 // }
 ```
+
+Начиная с версии 1.10.3 значения секретов возвращаются как `***`: `sasl.password`, `ssl.key.password`, любые `*.password`, `sasl.oauthbearer.client.secret`, `schema.registry.basic.auth.user.info`, `schema.registry.bearer.auth.token`. Поэтому результат можно записывать в журнал. Сами значения хранятся в компоненте без изменений и используются при подключении.
 
 ---
 
