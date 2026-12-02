@@ -119,16 +119,7 @@ namespace
 
 void SimpleKafka1C::ShareLogContext::openLog(std::ofstream& file) const
 {
-	if (logDir.empty())
-	{
-		return;
-	}
-	std::string name = consumerLogName;
-	if (!clientId.empty())
-	{
-		name += clientId + "_";
-	}
-	file.open(logDir + name + std::to_string(pid) + "_" + currentDateTime(logFormat.c_str()) + ".log", std::ios_base::app);
+	log_files::openAppend(file, logDir, consumerLogName, clientId, pid, currentDateTime(logFormat.c_str()));
 }
 
 void SimpleKafka1C::ShareLogContext::logCallback(const rd_kafka_t* rk, int level, const char* fac, const char* buf)

@@ -54,7 +54,7 @@ MetadataClient SimpleKafka1C::createMetadataClient(const std::string& brokers,
 	}
 
 	// SSL/auth failures arrive asynchronously; record them to stop waiting early
-	client.eventCb = std::make_unique<ServiceEventCb>(client.state);
+	client.eventCb = std::make_unique<ServiceEventCb>(client.state, currentServiceLog());
 	if (conf->set("event_cb", static_cast<RdKafka::EventCb*>(client.eventCb.get()), errstr) != RdKafka::Conf::CONF_OK)
 	{
 		msg_err = errstr;
@@ -477,6 +477,11 @@ std::string SimpleKafka1C::getPartitionWatermarks(const variant_t& brokers,
 				else
 				{
 
+				// service log of this helper consumer (specs/logging-76.md); outlives the consumer
+				ServiceEventCb logEvents(std::make_shared<connect_failure::ConnectFailureState>(), currentServiceLog());
+				if (currentServiceLog()->enabled())
+					conf->set("event_cb", static_cast<RdKafka::EventCb*>(&logEvents), errstr);
+
 				std::unique_ptr<RdKafka::KafkaConsumer> consumer(
 					RdKafka::KafkaConsumer::create(conf.get(), errstr));
 
@@ -766,6 +771,11 @@ std::string SimpleKafka1C::getTopicSize(const variant_t& brokers, const variant_
 		msg_err = errstr;
 		return result;
 	}
+
+	// service log of this helper consumer (specs/logging-76.md); outlives the consumer
+	ServiceEventCb logEvents(std::make_shared<connect_failure::ConnectFailureState>(), currentServiceLog());
+	if (currentServiceLog()->enabled())
+		conf->set("event_cb", static_cast<RdKafka::EventCb*>(&logEvents), errstr);
 
 	std::unique_ptr<RdKafka::KafkaConsumer> consumer(RdKafka::KafkaConsumer::create(conf.get(), errstr));
 	if (!consumer)

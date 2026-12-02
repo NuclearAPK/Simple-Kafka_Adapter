@@ -40,6 +40,10 @@ set(SOURCE_FILES
     src/connect_failure.h
     src/schema_registry_config.cpp
     src/schema_registry_config.h
+    src/log_files.cpp
+    src/log_files.h
+    src/service_log.cpp
+    src/service_log.h
     src/producer_methods.cpp
     src/consumer_methods.cpp
     src/push_consumer.cpp

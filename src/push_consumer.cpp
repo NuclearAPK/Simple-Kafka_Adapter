@@ -152,12 +152,9 @@ void SimpleKafka1C::pushConsumerLoop()
 		if (pushState.logDir.empty())
 			return;
 
-		std::string bufname = consumerLogName;
-		if (!pushState.clientId.empty())
-			bufname += pushState.clientId + "_";
-
-		std::ofstream eventFile(pushState.logDir + bufname + std::to_string(pid) + "_"
-			+ currentDateTime(pushState.logFormat.c_str()) + ".log", std::ios_base::app);
+		std::ofstream eventFile;
+		log_files::openAppend(eventFile, pushState.logDir, consumerLogName, pushState.clientId, pid,
+			currentDateTime(pushState.logFormat.c_str()));
 		if (eventFile.is_open())
 			eventFile << currentDateTime() << " " << text << std::endl;
 	};

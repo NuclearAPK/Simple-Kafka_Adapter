@@ -945,7 +945,7 @@ std::string SimpleKafka1C::readMessageByOffset(const variant_t& brokers, const v
 	// SSL/auth failures stop the wait early (specs/ssl-fail-fast.md); the callback
 	// outlives the consumer declared below
 	auto connState = std::make_shared<connect_failure::ConnectFailureState>();
-	ServiceEventCb connEvents(connState);
+	ServiceEventCb connEvents(connState, currentServiceLog());
 	const connect_failure::HintContext connHint = hintContext(tBrokers);
 	if (conf->set("event_cb", static_cast<RdKafka::EventCb*>(&connEvents), msg_err) != RdKafka::Conf::CONF_OK)
 		return result;

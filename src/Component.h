@@ -114,6 +114,11 @@ protected:
     void AddMethod(const std::wstring &alias, const std::wstring &alias_ru, C *c, T(C::*f)(Ts ...),
                    std::map<long, variant_t> &&def_args = {});
 
+    // Called around every method call from 1C (alias = English method name). onMethodEnd
+    // runs after msg_err holds the call's error, including errors thrown as exceptions.
+    virtual void onMethodBegin(const std::wstring &alias, const std::vector<variant_t> &args) {}
+    virtual void onMethodEnd(const std::wstring &alias) {}
+
 private:
     static constexpr char UNKNOWN_EXCP[] = "Unknown unhandled exception";
     class PropertyMeta;
