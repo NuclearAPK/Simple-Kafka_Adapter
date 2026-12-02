@@ -64,18 +64,37 @@
 
 [Разбор кейсов](./docs/problems.md)
 
-## Скилл для Claude Code
+## Скилл для ИИ-агентов
 
-Для разработки на 1С с помощью [Claude Code](https://claude.com/claude-code) есть скилл
+Для разработки на 1С с помощью ИИ-агентов есть скилл
 [simple-kafka-1c-skill](https://github.com/NuclearAPK/simple-kafka-1c-skill). Он содержит
 правила работы с компонентой, индекс методов и документацию, поэтому модель не выдумывает
 методы и не нарушает типовые требования (изолированное подключение, проверка результата,
-передача меток времени Строкой). Установка:
+передача меток времени Строкой).
+
+Скилл в стандартном формате Agent Skills (папка с `SKILL.md`) и работает не только в
+[Claude Code](https://claude.com/claude-code), но и в [Codex](https://developers.openai.com/codex/skills),
+[OpenCode](https://opencode.ai/docs/skills) и DeepSeek Harness (DSH).
+
+Установка в Claude Code:
 
 ```text
 /plugin marketplace add NuclearAPK/simple-kafka-1c-skill
 /plugin install simple-kafka-1c@simple-kafka-1c
 ```
+
+В Claude Code, Codex, OpenCode и DSH — скриптом из репозитория скилла:
+
+```powershell
+./scripts/install.ps1 -Target all     # или claude,codex,opencode,dsh
+```
+
+```sh
+scripts/install.sh all                # или claude | codex | opencode | dsh
+```
+
+Подробнее, в том числе установка в отдельный проект, — в
+[README скилла](https://github.com/NuclearAPK/simple-kafka-1c-skill#установка).
 
 ## Список изменений
 
