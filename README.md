@@ -62,6 +62,19 @@
 
 [Разбор кейсов](./docs/problems.md)
 
+## Скилл для Claude Code
+
+Для разработки на 1С с помощью [Claude Code](https://claude.com/claude-code) есть скилл
+[simple-kafka-1c-skill](https://github.com/NuclearAPK/simple-kafka-1c-skill). Он содержит
+правила работы с компонентой, индекс методов и документацию, поэтому модель не выдумывает
+методы и не нарушает типовые требования (изолированное подключение, проверка результата,
+передача меток времени Строкой). Установка:
+
+```text
+/plugin marketplace add NuclearAPK/simple-kafka-1c-skill
+/plugin install simple-kafka-1c@simple-kafka-1c
+```
+
 ## Список изменений
 
 [Актуальный перечень изменений](./CHANGELOG.md)
