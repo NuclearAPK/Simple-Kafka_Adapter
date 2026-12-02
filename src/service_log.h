@@ -42,7 +42,8 @@ private:
 	std::string dateFormat;
 	std::string clientId;
 	unsigned pid;
-	std::mutex mtx;
+	// one per process: several component objects with the same client.id share the file
+	static std::mutex mtx;
 };
 
 // Opaque of a C API service client: fail-fast state plus the optional log.

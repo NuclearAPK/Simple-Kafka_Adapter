@@ -6,6 +6,8 @@
 
 #include <fstream>
 
+std::mutex ServiceLog::mtx;
+
 ServiceLog::ServiceLog(std::string dir_, std::string dateFormat_, std::string clientId_, unsigned pid_)
 	: dir(std::move(dir_)), dateFormat(std::move(dateFormat_)), clientId(std::move(clientId_)), pid(pid_)
 {
