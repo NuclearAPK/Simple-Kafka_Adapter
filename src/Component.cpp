@@ -225,21 +225,25 @@ bool Component::HasRetVal(const long method_num) {
 bool Component::CallAsProc(const long method_num, tVariant *params, const long array_size) {
 
     msg_err.clear();
+    const std::wstring &alias = methods_meta[method_num].alias;
+    bool ok = true;
     try {
         auto args = parseParams(params, array_size);
+        onMethodBegin(alias, args);
         methods_meta[method_num].call(args);
 #ifdef OUT_PARAMS
         storeParams(args, params);
 #endif
     } catch (const std::exception &e) {
         msg_err = e.what();
-        return false;
+        ok = false;
     } catch (...) {
         msg_err = UNKNOWN_EXCP;
-        return false;
+        ok = false;
     }
+    onMethodEnd(alias);
 
-    return true;
+    return ok;
 }
 
 bool Component::CallAsFunc(const long method_num, tVariant *ret_value, tVariant *params, const long array_size) {
@@ -250,8 +254,10 @@ bool Component::CallAsFunc(const long method_num, tVariant *ret_value, tVariant 
     }
     variant_t result;
     bool ex = false;
+    const std::wstring &alias = methods_meta[method_num].alias;
     try {
         auto args = parseParams(params, array_size);
+        onMethodBegin(alias, args);
         result = methods_meta[method_num].call(args);
 #ifdef OUT_PARAMS
         storeParams(args, params);
@@ -277,6 +283,7 @@ bool Component::CallAsFunc(const long method_num, tVariant *ret_value, tVariant 
             result = -1.0;
         }
     }
+    onMethodEnd(alias);
     storeVariable(result, *ret_value);
 
     return true;

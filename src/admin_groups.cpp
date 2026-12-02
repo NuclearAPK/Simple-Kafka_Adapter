@@ -67,8 +67,11 @@ std::string SimpleKafka1C::getConsumerLag(const variant_t& brokers, const varian
 	// (specs/ssl-fail-fast.md). The state outlives rk: it is destroyed after rd_kafka_destroy.
 	connect_failure::ConnectFailureState connState;
 	const connect_failure::HintContext connHint = hintContext(tBrokers);
-	rd_kafka_conf_set_opaque(conf, &connState);
-	rd_kafka_conf_set_error_cb(conf, &connect_failure::rdkafkaErrorCallback);
+	// The callback context logs the client's errors and librdkafka log (specs/logging-76.md)
+	ServiceCallbackContext connCallbacks;
+	connCallbacks.state = &connState;
+	connCallbacks.log = currentServiceLog();
+	connCallbacks.attach(conf);
 
 	// создаем консьюмера для Admin API
 	rd_kafka_t* rk = rd_kafka_new(RD_KAFKA_CONSUMER, conf, errstr, sizeof(errstr));

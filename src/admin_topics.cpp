@@ -42,8 +42,10 @@ SimpleKafka1C::AdminClientScope::AdminClientScope(SimpleKafka1C* owner_,
 	hint = owner->hintContext(brokers);
 
 	// SSL/auth failures arrive asynchronously; record them to stop waiting early
-	rd_kafka_conf_set_opaque(conf, state.get());
-	rd_kafka_conf_set_error_cb(conf, &connect_failure::rdkafkaErrorCallback);
+	// and log them with the client's librdkafka log to the service log (specs/logging-76.md)
+	callbacks.state = state.get();
+	callbacks.log = owner->currentServiceLog();
+	callbacks.attach(conf);
 
 	// Создаем клиента
 	rk = rd_kafka_new(type, conf, errstr, sizeof(errstr));

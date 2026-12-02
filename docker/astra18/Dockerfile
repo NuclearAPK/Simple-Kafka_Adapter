@@ -79,12 +79,13 @@ COPY include /t/include
 COPY tests /t/tests
 RUN find /t -type f -exec sed -i 's/\r$//' {} + \
     && INST=$VCPKG_ROOT/installed/x64-linux-release \
-    && for t in error-result ssl-fail-fast schema-registry-tls; do \
+    && for t in error-result ssl-fail-fast schema-registry-tls service-log; do \
          cmake -S /t/tests/$t -B /tb/$t -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_FLAGS="-isystem $INST/include" \
          && cmake --build /tb/$t || exit 1; \
        done \
     && mkdir /bin-out \
-    && cp /tb/error-result/error_result /tb/ssl-fail-fast/ssl_fail_fast /tb/schema-registry-tls/schema_registry_tls /bin-out/
+    && cp /tb/error-result/error_result /tb/ssl-fail-fast/ssl_fail_fast /tb/schema-registry-tls/schema_registry_tls \
+          /tb/service-log/service_log /bin-out/
 
 FROM scratch AS tests
 COPY --from=tests-build /bin-out/ /

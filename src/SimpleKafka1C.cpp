@@ -158,21 +158,10 @@ void SimpleKafka1C::clEventCb::event_cb(RdKafka::Event& event)
 
 	if (!logDir.empty())
 	{
-
-		std::string bufnameCS = consumerLogName;
-		std::string bufnameST = statLogName;
-
-		if (!clientid.empty())
-		{
-			bufnameCS = bufnameCS + clientid + "_";
-			bufnameST = bufnameST + clientid + "_";
-		}
-
-			eventFile.open(logDir + bufnameCS + std::to_string(pid) + "_" + currentDateTime(formatLogFiles.c_str()) + ".log", std::ios_base::app);
-		
-		if (statisticsOn) {
-				statFile.open(logDir + bufnameST + std::to_string(pid) + "_" + currentDateTime(formatLogFiles.c_str()) + ".log", std::ios_base::app);
-		}		
+		const std::string date = currentDateTime(formatLogFiles.c_str());
+		log_files::openAppend(eventFile, logDir, consumerLogName, clientid, pid, date);
+		if (statisticsOn)
+			log_files::openAppend(statFile, logDir, statLogName, clientid, pid, date);
 	}
 
 	switch (event.type())
@@ -258,16 +247,7 @@ void SimpleKafka1C::clDeliveryReportCb::dr_cb(RdKafka::Message& message)
 		asyncError->lastError = detail;
 	}
 
-	if (!logDir.empty())
-	{
-		std::string bufname = producerLogName;
-
-		if (!clientid.empty())
-		{
-			bufname = bufname + clientid + "_";
-		}
-			eventFile.open(logDir + bufname + std::to_string(pid) + "_" + currentDateTime(formatLogFiles.c_str()) + ".log", std::ios_base::app);
-	}
+	log_files::openAppend(eventFile, logDir, producerLogName, clientid, pid, currentDateTime(formatLogFiles.c_str()));
 
 	if (eventFile.is_open())
 	{
@@ -430,14 +410,9 @@ void SimpleKafka1C::clRebalanceCb::reportError(const std::string& error) const
 
 	if (!events->logDir.empty())
 	{
-		std::string bufname = events->consumerLogName;
-		if (!events->clientid.empty())
-		{
-			bufname = bufname + events->clientid + "_";
-		}
-
-		std::ofstream eventFile(events->logDir + bufname + std::to_string(events->pid) + "_" +
-			currentDateTime(events->formatLogFiles.c_str()) + ".log", std::ios_base::app);
+		std::ofstream eventFile;
+		log_files::openAppend(eventFile, events->logDir, events->consumerLogName, events->clientid, events->pid,
+			currentDateTime(events->formatLogFiles.c_str()));
 		if (eventFile.is_open())
 			eventFile << currentDateTime() << "ERROR: " << error << std::endl;
 	}
@@ -801,6 +776,94 @@ std::string SimpleKafka1C::clientID()
 	return result;
 }
 
+//================================== Service log (specs/logging-76.md) =================
+
+namespace
+{
+// 1C methods that create a short-lived service client (R7)
+bool isServiceMethod(const std::wstring& alias)
+{
+	static const std::set<std::wstring> methods = {
+		L"GetTopics", L"PingBroker", L"GetClusterInfo", L"GetBrokerInfo", L"GetTopicMetadata",
+		L"GetPartitionWatermarks", L"GetPartitionMessageCount", L"GetTopicSize", L"GetTopicConfig",
+		L"SetTopicConfig", L"GetBrokerConfig", L"SetBrokerConfig", L"CreateTopic", L"DeleteTopic",
+		L"CreatePartitions", L"DeleteRecords", L"GetConsumerGroupList", L"DescribeConsumerGroup",
+		L"DeleteConsumerGroup", L"GetTopicConsumerGroups", L"GetConsumerLag", L"AddAcl", L"DeleteAcl",
+		L"DescribeAcls", L"ReadMessageByOffset", L"SetReadingPosition", L"SetReadingPositions"};
+	return methods.count(alias) > 0;
+}
+
+std::string variantString(const std::shared_ptr<variant_t>& v)
+{
+	if (!v)
+		return {};
+	if (const auto* s = std::get_if<std::string>(v.get()))
+		return *s;
+	return {};
+}
+
+std::string asciiName(const std::wstring& alias)
+{
+	std::string name;
+	for (wchar_t c : alias)
+		name += static_cast<char>(c);	// English aliases are ASCII
+	return name;
+}
+} // namespace
+
+std::shared_ptr<ServiceLog> SimpleKafka1C::currentServiceLog()
+{
+	if (serviceLogCall)
+		return serviceLogCall;
+	static const auto disabled = std::make_shared<ServiceLog>("", "", "", 0);
+	return disabled;
+}
+
+void SimpleKafka1C::onMethodBegin(const std::wstring& alias, const std::vector<variant_t>& args)
+{
+	serviceLogCall.reset();
+	if (!isServiceMethod(alias))
+		return;
+	try
+	{
+		const std::string dir = variantString(logDirectory);
+		if (dir.empty())
+			return;	// R8: no directory, no service log
+		std::string format = variantString(formatLogFiles);
+		if (format.empty())
+			format = "%Y%m%d";
+		serviceLogCall = std::make_shared<ServiceLog>(dir, format, clientID(), pid);
+
+		std::string line = "Info: " + asciiName(alias) + ".";
+		// first argument of most service methods is the broker list
+		if (!args.empty())
+			if (const auto* s = std::get_if<std::string>(&args[0]); s && s->find(':') != std::string::npos)
+				line += " brokers-" + *s;
+		serviceLogCall->write(line);
+	}
+	catch (...)
+	{
+		serviceLogCall.reset();
+	}
+}
+
+void SimpleKafka1C::onMethodEnd(const std::wstring& alias)
+{
+	if (!serviceLogCall)
+		return;
+	try
+	{
+		if (msg_err.empty())
+			serviceLogCall->write("Info: " + asciiName(alias) + ". Success");
+		else
+			serviceLogCall->write("Error: " + asciiName(alias) + ": " + msg_err);
+	}
+	catch (...)
+	{
+	}
+	serviceLogCall.reset();
+}
+
 std::string SimpleKafka1C::getSettingValue(std::string_view key) const
 {
 	for (auto it = settings.rbegin(); it != settings.rend(); ++it)
@@ -1156,15 +1219,8 @@ bool SimpleKafka1C::setFormatLogFiles(const variant_t& format)
 
 void SimpleKafka1C::openEventFile(const std::string& logName, std::ofstream& eventFile)
 {
-	if (!cl_event_cb.logDir.empty())
-	{
-		std::string bufname = logName;
-		if (!cl_event_cb.clientid.empty())
-		{
-			bufname = bufname + cl_event_cb.clientid + "_";
-		}
-			eventFile.open(cl_event_cb.logDir + bufname + std::to_string(pid) + "_" + currentDateTime(cl_event_cb.formatLogFiles.c_str()) + ".log", std::ios_base::app);
-	}
+	log_files::openAppend(eventFile, cl_event_cb.logDir, logName, cl_event_cb.clientid, pid,
+		currentDateTime(cl_event_cb.formatLogFiles.c_str()));
 }
 
 //================================== Metrics API ==========================================

@@ -19,6 +19,8 @@
 #include <thread>
 #include "Component.h"
 #include "connect_failure.h"
+#include "log_files.h"
+#include "service_log.h"
 
 #ifdef SIMPLEKAFKA_HAS_OPENSSL
 #include <openssl/provider.h>
@@ -35,15 +37,21 @@ using RdKafkaConfPtr = std::unique_ptr<RdKafka::Conf, RdKafkaConfDeleter>;
 class ServiceEventCb : public RdKafka::EventCb
 {
 public:
-	explicit ServiceEventCb(std::shared_ptr<connect_failure::ConnectFailureState> s) : state(std::move(s)) {}
+	explicit ServiceEventCb(std::shared_ptr<connect_failure::ConnectFailureState> s,
+	                        std::shared_ptr<ServiceLog> l = nullptr)
+		: state(std::move(s)), log(std::move(l)) {}
 	void event_cb(RdKafka::Event& event) override
 	{
 		if (event.type() == RdKafka::Event::EVENT_ERROR)
 			state->record(static_cast<int>(event.err()), event.str(), event.fatal());
+		// specs/logging-76.md, R6: events of the service client go to the service log
+		if (log)
+			log->writeEvent(event);
 	}
 
 private:
 	std::shared_ptr<connect_failure::ConnectFailureState> state;
+	std::shared_ptr<ServiceLog> log;
 };
 
 // Event callback of a long-lived client (producer, consumer): records connection failures
@@ -104,7 +112,7 @@ struct MetadataClient
 class SimpleKafka1C final : public Component
 {
 public:
-	static constexpr char Version[] = u8"1.10.3";
+	static constexpr char Version[] = u8"1.10.4";
 
 	SimpleKafka1C();
 	~SimpleKafka1C();
@@ -237,6 +245,16 @@ private:
 		std::string producerErrorText(std::string_view baseError) const;
 		// consume() in slices; stops early on an SSL/auth failure (check consumerEvents.failedFatal())
 		RdKafka::Message* consumeSliced(int timeoutMs);
+
+		// Service log of the current 1C call (specs/logging-76.md); a disabled log outside
+		// service methods or without LogDirectory. Never null.
+		std::shared_ptr<ServiceLog> currentServiceLog();
+
+		// Component hooks: begin/end lines of service methods in the service log (R6)
+		void onMethodBegin(const std::wstring& alias, const std::vector<variant_t>& args) override;
+		void onMethodEnd(const std::wstring& alias) override;
+
+		std::shared_ptr<ServiceLog> serviceLogCall;	// set for the duration of a service method
 
 		// Helper: create a temporary Producer for metadata/admin queries
 		// extra: additional librdkafka properties of the temporary client
@@ -543,6 +561,8 @@ private:
 			std::string errstr_msg;
 			std::shared_ptr<connect_failure::ConnectFailureState> state = std::make_shared<connect_failure::ConnectFailureState>();
 			connect_failure::HintContext hint;
+			// opaque of rk: destroyed after rk (rk is released in the destructor body)
+			ServiceCallbackContext callbacks;
 		};
 
 	// Потокобезопасный слот для последней АСИНХРОННОЙ ошибки librdkafka.
