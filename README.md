@@ -1,7 +1,6 @@
 # Simple Kafka Connector 1C
 
-[![OpenYellow](https://img.shields.io/endpoint?url=https://openyellow.org/data/badges/2/609486812.json)](https://openyellow.org/grid?data=top&repo=609486812)
-[![Ask DeepWiki](https://deepwiki.com/badge.svg)](https://deepwiki.com/NuclearAPK/Simple-Kafka_Adapter)
+[![OpenYellow](https://img.shields.io/endpoint?url=https://openyellow.org/data/badges/2/609486812.json)](https://openyellow.org/grid?data=top&repo=609486812) [![Ask DeepWiki](https://deepwiki.com/badge.svg)](https://deepwiki.com/NuclearAPK/Simple-Kafka_Adapter)
 
 Внешняя компонента, адаптер к 1С, позволяющий писать, а так же получать сообщения из топиков Apache Kafka. 
 
