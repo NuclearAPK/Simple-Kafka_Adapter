@@ -104,6 +104,15 @@ if (WIN32)
 else()
     target_compile_options(${TARGET} PRIVATE -Wall -Wextra)
 
+    if (CMAKE_SYSTEM_NAME STREQUAL "Darwin")
+        # avro-cpp 1.12 headers need the fmt format definitions.
+        target_compile_options(${TARGET} PRIVATE -include fmt/format.h)
+        # Export only the Native API, as in the Linux version script.
+        foreach(entry GetClassNames GetClassObject DestroyObject SetPlatformCapabilities GetAttachType)
+            target_link_options(${TARGET} PRIVATE "LINKER:-exported_symbol,_${entry}")
+        endforeach()
+    endif()
+
     if (UNIX AND NOT APPLE)
         target_link_options(${TARGET} PRIVATE
             "LINKER:--no-undefined"

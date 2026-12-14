@@ -1,0 +1,104 @@
+name: SimpleKafka1C macOS
+
+on:
+  workflow_dispatch:
+  push:
+    branches: ['codex/macos-*']
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: macos-15
+            arch: arm64
+            triplet: arm64-osx-release
+          - runner: macos-15-intel
+            arch: x86_64
+            triplet: x64-osx-release
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 90
+    env:
+      VCPKG_ROOT: ${{ github.workspace }}/vcpkg
+      VCPKG_REF: 44ccfd88b3eca6929d6d16398c7b19945c29a5f6
+      VCPKG_DEFAULT_BINARY_CACHE: ${{ github.workspace }}/binary-cache
+      TRIPLET: ${{ matrix.triplet }}
+      ARCH: ${{ matrix.arch }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v7
+        with:
+          repository: microsoft/vcpkg
+          ref: ${{ env.VCPKG_REF }}
+          path: vcpkg
+          persist-credentials: false
+      - name: Prepare toolchain
+        run: |
+          test "$(uname -m)" = "$ARCH"
+          mkdir -p "$VCPKG_DEFAULT_BINARY_CACHE"
+          "$VCPKG_ROOT/bootstrap-vcpkg.sh" -disableMetrics
+          echo "compiler=$(clang -dumpversion)" >> "$GITHUB_ENV"
+      - uses: actions/cache/restore@v6
+        id: cache
+        with:
+          path: binary-cache
+          key: macos-${{ matrix.triplet }}-${{ env.compiler }}-${{ env.VCPKG_REF }}-${{ hashFiles('vcpkg-overlay/**') }}
+      - name: Install static dependencies
+        run: |
+          "$VCPKG_ROOT/vcpkg" install --triplet "$TRIPLET" --host-triplet "$TRIPLET" \
+            --overlay-ports="$PWD/vcpkg-overlay" --clean-after-build \
+            "librdkafka[core,curl,ssl,zlib,zstd]" avro-cpp "protobuf[zlib]" \
+            "curl[core,openssl,non-http]" boost-json boost-container boost-algorithm \
+            boost-property-tree fmt zlib abseil utf8-range
+      - uses: actions/cache/save@v6
+        if: steps.cache.outputs.cache-hit != 'true'
+        with:
+          path: binary-cache
+          key: ${{ steps.cache.outputs.cache-primary-key }}
+      - name: Build and test Native API
+        run: |
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_TOOLCHAIN_FILE="$VCPKG_ROOT/scripts/buildsystems/vcpkg.cmake" \
+            -DVCPKG_TARGET_TRIPLET="$TRIPLET" -DVCPKG_HOST_TRIPLET="$TRIPLET" \
+            -DCMAKE_OSX_ARCHITECTURES="$ARCH"
+          cmake --build build --parallel 3
+          lib=build/libSimpleKafka1C.dylib
+          lipo "$lib" -verify_arch "$ARCH"
+          otool -L "$lib"
+          otool -L "$lib" | awk 'NR > 2 && $1 !~ /^\/(usr\/lib|System\/Library)\// {exit 1}'
+          cmake -S tests/error-result -B test-build -DCMAKE_BUILD_TYPE=Release
+          cmake --build test-build --parallel 2
+          test-build/error_result "$PWD/$lib"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: macos-${{ matrix.arch }}
+          path: build/libSimpleKafka1C.dylib
+          if-no-files-found: error
+          retention-days: 1
+
+  universal:
+    needs: build
+    runs-on: macos-15
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: macos-*
+          path: slices
+      - name: Package Universal Binary for 1C
+        run: bash .github/scripts/package-macos.sh
+      - uses: actions/upload-artifact@v7
+        with:
+          name: SimpleKafka1C-macOS-universal
+          path: bundle/
+          if-no-files-found: error
