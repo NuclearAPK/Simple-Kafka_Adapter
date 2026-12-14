@@ -108,6 +108,9 @@ jobs:
       - name: Test Native API
         run: |
           cat linux/*.build-info.txt
+          # The test host includes uuid/uuid.h via the 1C SDK outside Docker.
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends uuid-dev
           cmake -S tests/error-result -B test-build -DCMAKE_BUILD_TYPE=Release
           cmake --build test-build --parallel 2
           test-build/error_result "$PWD"/linux/*.so
