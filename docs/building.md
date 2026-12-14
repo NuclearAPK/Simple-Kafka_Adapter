@@ -55,6 +55,28 @@ vcpkg upgrade librdkafka:x64-windows-static --overlay-ports=<путь к реп�
 В файле CMakeLists.txt в 4-й строке указать путь до библиотек VCPKG, должен оканчиваться на /vcpkg/installed/x64-windows-static.
 Сборку можно выполнить в Visual Studio как CMake проект.
 
+# macOS
+
+[SimpleKafka1C macOS](../.github/workflows/macos.yml) собирает одну библиотеку
+для Intel (`x86_64`) и Apple Silicon (`arm64`) под macOS 15 и новее.
+
+1. В репозитории откройте **Actions → SimpleKafka1C macOS → Run workflow**.
+   Выберите ветку или тег и запустите сборку. Кнопка доступна после добавления
+   workflow в основную ветку. Сборка также запускается при отправке тегов `v*`
+   и при изменении workflow или скрипта упаковки в любой ветке.
+2. Дождитесь завершения задания **universal**. В разделе **Artifacts** скачайте
+   **SimpleKafka1C-macOS-universal**. Корень ZIP содержит `MANIFEST.XML` и одну
+   версионированную `.dylib`. Для [подключения в 1С](connection.md) используйте
+   ZIP целиком. Артефакты `macos-arm64` и `macos-x86_64` нужны только для сборки.
+
+На каждом Mac workflow собирает статические зависимости через vcpkg, проверяет
+системные зависимости через `otool -L` и запускает [тест Native API](../tests/error-result)
+без брокера. Затем [скрипт упаковки](../.github/scripts/package-macos.sh) объединяет
+библиотеки через `lipo`, подписывает результат локальной подписью ad hoc и проверяет
+обе архитектуры. На Apple Silicon тест повторяется с готовой библиотекой.
+Подпись Developer ID и нотариализация Apple в сборку не входят.
+Перед выпуском проверьте подключение ZIP на целевой версии клиента 1С.
+
 # Linux
 
 Готовая контейнерная сборка под Astra Linux 1.8 (glibc 2.36, подходит и для Debian 12,

@@ -3,8 +3,11 @@ name: SimpleKafka1C macOS
 on:
   workflow_dispatch:
   push:
-    branches: ['codex/macos-*']
+    branches: ['**']
     tags: ['v*']
+    paths:
+      - .github/workflows/macos.yml
+      - .github/scripts/package-macos.sh
 
 permissions:
   contents: read
@@ -97,6 +100,11 @@ jobs:
           path: slices
       - name: Package Universal Binary for 1C
         run: bash .github/scripts/package-macos.sh
+      - name: Load the signed Universal Binary
+        run: |
+          cmake -S tests/error-result -B test-build -DCMAKE_BUILD_TYPE=Release
+          cmake --build test-build --parallel 2
+          test-build/error_result "$PWD"/bundle/*.dylib
       - uses: actions/upload-artifact@v7
         with:
           name: SimpleKafka1C-macOS-universal
