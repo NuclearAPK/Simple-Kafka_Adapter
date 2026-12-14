@@ -14,6 +14,9 @@
 
 ### Исправлено
 
+#### Чтение сообщений, сжатых snappy, на Windows
+Windows-библиотека была собрана без кодека snappy: чтение таких сообщений завершалось ошибкой `Decompression (codec 0x2) of message ... failed: Local: Not implemented`, а продюсер с `compression.type=snappy` не создавался. Причина в сборке librdkafka под Windows: при `WITHOUT_WIN32_CONFIG` встроенный snappy включается только переменной `WITH_SNAPPY`, которую никто не задавал. В overlay-порте `vcpkg-overlay/librdkafka` добавлено `-DWITH_SNAPPY=ON`; после обновления порта librdkafka нужно переустановить (`vcpkg remove` + `vcpkg install` с `--overlay-ports`). Linux-сборка не затронута. Новый тест `tests/compression` проверяет отправку и чтение со всеми кодеками (gzip, snappy, lz4, zstd).
+
 #### Каталог логов с кириллицей на Windows ([#76](https://github.com/NuclearAPK/Simple-Kafka_Adapter/issues/76))
 Путь к файлу лога передавался в файловую систему в кодировке ANSI, поэтому в каталоге вида `C:\...\Логи\` логи молча не писались. Теперь путь передаётся в Unicode; на Linux поведение не меняется.
 

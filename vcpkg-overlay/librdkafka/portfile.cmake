@@ -29,6 +29,11 @@ vcpkg_cmake_configure(
         -DRDKAFKA_BUILD_EXAMPLES=OFF
         -DRDKAFKA_BUILD_TESTS=OFF
         -DWITH_BUNDLED_SSL=OFF
+        # Bundled snappy (src/snappy.c), no external dependency. On Windows librdkafka builds with
+        # WITHOUT_WIN32_CONFIG=ON and then defines WITH_SNAPPY=1 only if the WITH_SNAPPY variable is
+        # set, but its CMakeLists has no such option: without this line snappy is compiled out and
+        # reading snappy messages fails with "Decompression (codec 0x2) ... Local: Not implemented".
+        -DWITH_SNAPPY=ON
         ${FEATURE_OPTIONS}
     OPTIONS_DEBUG
         -DENABLE_SHAREDPTR_DEBUG=ON
