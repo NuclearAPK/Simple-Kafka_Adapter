@@ -1,3 +1,31 @@
+# Общий ZIP для 1С через GitHub Actions
+
+[Workflow SimpleKafka1C](../.github/workflows/build.yml) запускается при отправке
+тегов `v*` и при изменениях исходников, настроек сборки или теста Native API
+в любой ветке. Точный список путей указан в `on.push.paths`.
+
+1. Для ручного запуска откройте **Actions → SimpleKafka1C → Run workflow** и выберите
+   ветку или тег. Кнопка появляется, когда workflow есть в основной ветке.
+2. Дождитесь успешного завершения задания **bundle**. В разделе **Artifacts**
+   скачайте **SimpleKafka1C-all-platforms**.
+3. Для [подключения в 1С](connection.md) загрузите ZIP целиком. В корне архива
+   лежат `MANIFEST.XML` и четыре библиотеки. Версия в именах берётся из
+   [SimpleKafka1C.h](../src/SimpleKafka1C.h).
+
+| Платформа | Архитектура в манифесте | Библиотека |
+|---|---|---|
+| Windows 32 бита | `i386` | `SimpleKafka1C32_<версия>.dll` |
+| Windows 64 бита | `x86_64` | `SimpleKafka1C64_<версия>.dll` |
+| Linux x64, glibc 2.36 и новее | `x86_64` | `SimpleKafka1C64_<версия>.so` |
+| macOS 15 и новее, Intel и Apple Silicon | `x86_64`, `ARM64` | `SimpleKafka1C_MacOS_<версия>.dylib` |
+
+Для Windows используется MSVC со статической линковкой, для Linux —
+[контейнерная сборка под Astra Linux 1.8](../docker/astra18/README.md).
+На каждой архитектуре [тест Native API](../tests/error-result) загружает библиотеку
+и проверяет вызовы методов без брокера. [Скрипт упаковки](../.github/scripts/package.py)
+проверяет архитектуру DLL и SO и формирует манифест. Сборка сохраняет артефакты
+в GitHub Actions. Публикация релиза и проверка в клиенте 1С выполняются отдельно.
+
 # Сборка внешней компоненты с использованием vcpkg
 - Поставить https://github.com/microsoft/vcpkg по инструкции:
  ```
@@ -57,23 +85,15 @@ vcpkg upgrade librdkafka:x64-windows-static --overlay-ports=<путь к реп�
 
 # macOS
 
-[SimpleKafka1C macOS](../.github/workflows/macos.yml) собирает одну библиотеку
-для Intel (`x86_64`) и Apple Silicon (`arm64`) под macOS 15 и новее.
-
-1. В репозитории откройте **Actions → SimpleKafka1C macOS → Run workflow**.
-   Выберите ветку или тег и запустите сборку. Кнопка доступна после добавления
-   workflow в основную ветку. Сборка также запускается при отправке тегов `v*`
-   и при изменении workflow или скрипта упаковки в любой ветке.
-2. Дождитесь завершения задания **universal**. В разделе **Artifacts** скачайте
-   **SimpleKafka1C-macOS-universal**. Корень ZIP содержит `MANIFEST.XML` и одну
-   версионированную `.dylib`. Для [подключения в 1С](connection.md) используйте
-   ZIP целиком. Артефакты `macos-arm64` и `macos-x86_64` нужны только для сборки.
+Если нужен ZIP только для macOS, скачайте артефакт **SimpleKafka1C-macOS-universal**
+после завершения задания **universal**. В нём есть собственный `MANIFEST.XML`
+и та же универсальная библиотека, что в общем архиве.
 
 На каждом Mac workflow собирает статические зависимости через vcpkg, проверяет
 системные зависимости через `otool -L` и запускает [тест Native API](../tests/error-result)
 без брокера. Затем [скрипт упаковки](../.github/scripts/package-macos.sh) объединяет
 библиотеки через `lipo`, подписывает результат локальной подписью ad hoc и проверяет
-обе архитектуры. На Apple Silicon тест повторяется с готовой библиотекой.
+обе архитектуры. На Intel тест повторяется с готовой библиотекой.
 Подпись Developer ID и нотариализация Apple в сборку не входят.
 Перед выпуском проверьте подключение ZIP на целевой версии клиента 1С.
 

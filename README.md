@@ -54,9 +54,10 @@
 
 [Ошибки подключения: SSL, аутентификация, быстрый отказ](./docs/connection-errors.md)
 
-## Готовые сборки под платформ (win/linux)
+## Готовые сборки
 
-Чтобы не мучаться с ручной сборкой dll и so, мы подготовили готовые [сборки](https://github.com/NuclearAPK/Simple-Kafka_Adapter/releases) для платформ win/linux x64
+[Опубликованные версии](https://github.com/NuclearAPK/Simple-Kafka_Adapter/releases) доступны в разделе Releases.
+Для Windows x86 и x64, Linux x64 и macOS (Intel и Apple Silicon) можно [получить единый ZIP из GitHub Actions](./docs/building.md).
 
 ## Известные проблемы и пути их решения
 

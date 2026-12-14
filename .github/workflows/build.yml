@@ -102,6 +102,7 @@ jobs:
           outputs: type=local,dest=linux
           build-args: |
             COMMIT=${{ github.sha }}
+            VCPKG_REF=${{ env.VCPKG_REF }}
           cache-from: type=gha,scope=astra18
           cache-to: type=gha,scope=astra18,mode=max,ignore-error=true
       - name: Test Native API
@@ -190,7 +191,7 @@ jobs:
 
   universal:
     needs: macos
-    runs-on: macos-15
+    runs-on: macos-15-intel
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
